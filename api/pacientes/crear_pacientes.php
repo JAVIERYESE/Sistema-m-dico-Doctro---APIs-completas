@@ -1,5 +1,4 @@
 <?php
-// 📍 docpro/api/citas/agendar_cita.php
 header("Content-Type: application/json; charset=UTF-8");
 header("Access-Control-Allow-Origin: *");
 
@@ -19,8 +18,8 @@ if (!$input) {
     exit;
 }
 
-// Campos requeridos para agendar cita
-$required_fields = ['fecha', 'hora', 'id_paciente', 'id_medico'];
+// Campos requeridos para crear paciente
+$required_fields = ['numero_documento', 'fecha_nacimiento', 'id_usuario'];
 foreach ($required_fields as $field) {
     if (!isset($input[$field]) || empty(trim($input[$field]))) {
         http_response_code(400);
@@ -29,95 +28,62 @@ foreach ($required_fields as $field) {
     }
 }
 
-$fecha = trim($input['fecha']);
-$hora = trim($input['hora']);
-$id_paciente = intval($input['id_paciente']);
-$id_medico = intval($input['id_medico']);
-$estado = 'pendiente';
-
-// Validar formato de fecha (YYYY-MM-DD)
-if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) {
-    http_response_code(400);
-    echo json_encode(["error" => "Formato de fecha inválido. Use YYYY-MM-DD"]);
-    exit;
-}
-
-// Validar formato de hora (HH:MM)
-if (!preg_match('/^\d{2}:\d{2}$/', $hora)) {
-    http_response_code(400);
-    echo json_encode(["error" => "Formato de hora inválido. Use HH:MM"]);
-    exit;
-}
+$numero_documento = trim($input['numero_documento']);
+$fecha_nacimiento = trim($input['fecha_nacimiento']);
+$id_usuario = intval($input['id_usuario']);
 
 try {
-    // Verificar si el paciente existe
-    $sql_verificar_paciente = "SELECT id_paciente FROM paciente WHERE id_paciente = ?";
-    $stmt_paciente = $conexion->prepare($sql_verificar_paciente);
-    $stmt_paciente->bind_param("i", $id_paciente);
-    $stmt_paciente->execute();
-    $resultado_paciente = $stmt_paciente->get_result();
+    // Verificar si el usuario existe
+    $sql_verificar_usuario = "SELECT id_usuario FROM usuario WHERE id_usuario = ?";
+    $stmt_usuario = $conexion->prepare($sql_verificar_usuario);
+    $stmt_usuario->bind_param("i", $id_usuario);
+    $stmt_usuario->execute();
+    $resultado_usuario = $stmt_usuario->get_result();
     
-    if ($resultado_paciente->num_rows === 0) {
+    if ($resultado_usuario->num_rows === 0) {
         http_response_code(404);
-        echo json_encode(["error" => "Paciente no encontrado"]);
-        $stmt_paciente->close();
+        echo json_encode(["error" => "Usuario no encontrado"]);
+        $stmt_usuario->close();
         exit;
     }
-    $stmt_paciente->close();
+    $stmt_usuario->close();
 
-    // Verificar si el médico existe
-    $sql_verificar_medico = "SELECT id_medico FROM medico WHERE id_medico = ?";
-    $stmt_medico = $conexion->prepare($sql_verificar_medico);
-    $stmt_medico->bind_param("i", $id_medico);
-    $stmt_medico->execute();
-    $resultado_medico = $stmt_medico->get_result();
+    // Verificar si ya existe el número de documento
+    $sql_verificar_documento = "SELECT id_paciente FROM paciente WHERE numero_documento = ?";
+    $stmt_documento = $conexion->prepare($sql_verificar_documento);
+    $stmt_documento->bind_param("s", $numero_documento);
+    $stmt_documento->execute();
+    $resultado_documento = $stmt_documento->get_result();
     
-    if ($resultado_medico->num_rows === 0) {
-        http_response_code(404);
-        echo json_encode(["error" => "Médico no encontrado"]);
-        $stmt_medico->close();
-        exit;
-    }
-    $stmt_medico->close();
-
-    // Verificar si ya existe una cita a la misma hora con el mismo médico
-    $sql_verificar_cita = "SELECT id_cita FROM cita WHERE fecha = ? AND hora = ? AND id_medico = ? AND estado != 'cancelada'";
-    $stmt_cita = $conexion->prepare($sql_verificar_cita);
-    $stmt_cita->bind_param("ssi", $fecha, $hora, $id_medico);
-    $stmt_cita->execute();
-    $resultado_cita = $stmt_cita->get_result();
-    
-    if ($resultado_cita->num_rows > 0) {
+    if ($resultado_documento->num_rows > 0) {
         http_response_code(409);
-        echo json_encode(["error" => "El médico ya tiene una cita programada para esa fecha y hora"]);
-        $stmt_cita->close();
+        echo json_encode(["error" => "El número de documento ya existe"]);
+        $stmt_documento->close();
         exit;
     }
-    $stmt_cita->close();
+    $stmt_documento->close();
 
-    // Insertar nueva cita
-    $sql_insertar = "INSERT INTO cita (fecha, hora, id_paciente, id_medico, estado) VALUES (?, ?, ?, ?, ?)";
+    // Insertar nuevo paciente
+    $sql_insertar = "INSERT INTO paciente (numero_documento, fecha_nacimiento, id_usuario) VALUES (?, ?, ?)";
     $stmt_insertar = $conexion->prepare($sql_insertar);
-    $stmt_insertar->bind_param("ssiis", $fecha, $hora, $id_paciente, $id_medico, $estado);
+    $stmt_insertar->bind_param("ssi", $numero_documento, $fecha_nacimiento, $id_usuario);
     
     if ($stmt_insertar->execute()) {
-        $id_cita = $conexion->insert_id;
+        $id_paciente = $conexion->insert_id;
         $stmt_insertar->close();
         
         echo json_encode([
             "success" => true,
-            "message" => "Cita agendada exitosamente",
+            "message" => "Paciente creado exitosamente",
             "data" => [
-                "id_cita" => $id_cita,
-                "fecha" => $fecha,
-                "hora" => $hora,
                 "id_paciente" => $id_paciente,
-                "id_medico" => $id_medico,
-                "estado" => $estado
+                "numero_documento" => $numero_documento,
+                "fecha_nacimiento" => $fecha_nacimiento,
+                "id_usuario" => $id_usuario
             ]
         ]);
     } else {
-        throw new Exception("Error al agendar cita: " . $stmt_insertar->error);
+        throw new Exception("Error al crear paciente: " . $stmt_insertar->error);
     }
 
 } catch (Exception $e) {
